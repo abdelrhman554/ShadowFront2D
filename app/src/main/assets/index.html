@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827"><title>Shadow Front 2D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#eef4ff;font-family:system-ui,Arial;touch-action:none}
+#game{display:block;width:100vw;height:100vh;background:#18283b}
+#hud{position:fixed;top:10px;right:10px;left:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{background:#0b1322d9;border:1px solid #ffffff22;border-radius:12px;padding:8px 12px;font-size:13px}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#07101bdc;padding:18px}
+.panel{width:min(440px,100%);background:#15243a;border:1px solid #ffffff25;border-radius:20px;padding:22px;box-shadow:0 20px 70px #0009}
+h1{margin:0 0 8px;font-size:27px}p{color:#c3d0e4;line-height:1.6;font-size:14px}
+button{border:0;border-radius:12px;padding:12px 16px;background:#47b4ff;color:#071321;font-weight:800;font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.secondary{background:#263b58;color:#eaf3ff}
+#touch{position:fixed;bottom:16px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.pad,.actions{display:flex;gap:9px;pointer-events:auto}.ctl{width:58px;height:58px;border-radius:18px;background:#0b1322bb;color:white;border:1px solid #ffffff55;font-size:22px;touch-action:none}
+#hint{position:fixed;bottom:88px;left:0;right:0;text-align:center;color:#dbe8f8aa;font-size:11px;pointer-events:none}
+@media(min-width:800px){#touch{opacity:.72}.ctl{width:52px;height:52px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="pill" id="health">الطاقة: 100</div><div class="pill" id="score">النقاط: 0</div><div class="pill" id="weapon">السلاح: نبضة</div></div>
+<div id="hint">تحرك بالأسهم • اقفز • أطلق • بدّل السلاح</div>
+<div id="touch">
+ <div class="pad"><button class="ctl" data-key="left">◀</button><button class="ctl" data-key="right">▶</button><button class="ctl" data-key="jump">⬆</button></div>
+ <div class="actions"><button class="ctl" data-key="fire">●</button><button class="ctl" data-key="switch">⇄</button></div>
+</div>
+<div id="menu"><div class="panel">
+<h1>SHADOW FRONT 2D</h1><p>نموذج أولي للعبة أكشن جانبية. قاتل الروبوتات التدريبية، اجمع النقاط وجرّب أنماط النبضات الخيالية. تعمل هذه النسخة دون إنترنت.</p>
+<div class="row"><button id="start">ابدأ اللعب</button><button class="secondary" id="how">طريقة اللعب</button></div>
+<p id="help" hidden>على الهاتف: استخدم أزرار الحركة والقفز والإطلاق أسفل الشاشة. زر ⇄ يبدّل بين 3 أدوات طاقة خيالية. على الكمبيوتر: A/D أو الأسهم، Space للقفز، J للإطلاق، K للتبديل.</p>
+</div></div>
+<script>
+(()=> {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,scale=1,started=false,score=0,health=100,weapon=0,lastShot=0,frame=0;
+const keys={left:false,right:false,jump:false,fire:false};
+const weapons=[{name:'نبضة',speed:8,damage:1,color:'#69e6ff',cool:250},{name:'موجة',speed:6,damage:2,color:'#b69cff',cool:520},{name:'شرارة',speed:11,damage:1,color:'#ffd36b',cool:150}];
+let player={x:90,y:0,w:34,h:54,vx:0,vy:0,ground:false,face:1};
+let shots=[],bots=[];
+function resize(){W=canvas.width=innerWidth*devicePixelRatio;H=canvas.height=innerHeight*devicePixelRatio;scale=devicePixelRatio;ctx.setTransform(scale,0,0,scale,0,0);W=innerWidth;H=innerHeight;player.y=Math.min(player.y,H-120)}
+addEventListener('resize',resize);resize();
+function ground(){return H-72}
+function spawn(){bots=[];for(let i=0;i<4;i++)bots.push({x:W+150+i*230,y:ground()-48,w:32,h:48,hp:3,dir:-1,spd:0.7+Math.random()*.45,hit:0})}
+function start(){started=true;score=0;health=100;player.x=90;player.y=ground()-54;player.vx=player.vy=0;shots=[];spawn();document.getElementById('menu').style.display='none'}
+document.getElementById('start').onclick=start;
+document.getElementById('how').onclick=()=>{let e=document.getElementById('help');e.hidden=!e.hidden};
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ const down=e=>{e.preventDefault();if(k==='switch'){weapon=(weapon+1)%weapons.length;return}keys[k]=true};
+ const up=e=>{e.preventDefault();if(k!=='switch')keys[k]=false};
+ b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);
+});
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=true;if(['ArrowRight','d','D'].includes(e.key))keys.right=true;if(e.key===' '||e.key==='ArrowUp')keys.jump=true;if(e.key==='j'||e.key==='J')keys.fire=true;if(e.key==='k'||e.key==='K')weapon=(weapon+1)%weapons.length});
+addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false;if(e.key===' '||e.key==='ArrowUp')keys.jump=false;if(e.key==='j'||e.key==='J')keys.fire=false});
+function shoot(){let t=performance.now(),w=weapons[weapon];if(t-lastShot<w.cool)return;lastShot=t;shots.push({x:player.x+player.w/2+player.face*22,y:player.y+25,vx:player.face*w.speed,damage:w.damage,color:w.color,r:weapon===1?7:4});}
+function update(){
+ if(!started)return;frame++;
+ player.vx=(keys.right?3.4:0)-(keys.left?3.4:0);if(player.vx)player.face=Math.sign(player.vx);
+ player.x=Math.max(8,Math.min(W-player.w-8,player.x+player.vx));
+ if(keys.jump&&player.ground){player.vy=-10.5;player.ground=false}
+ player.vy+=.48;player.y+=player.vy;if(player.y+player.h>=ground()){player.y=ground()-player.h;player.vy=0;player.ground=true}
+ if(keys.fire)shoot();
+ shots.forEach(s=>s.x+=s.vx);shots=shots.filter(s=>s.x>-30&&s.x<W+30);
+ bots.forEach(b=>{b.x+=b.dir*b.spd;if(b.x<player.x+140)b.dir=1;if(b.x>W+80)b.dir=-1;
+ if(b.hit>0)b.hit--;shots.forEach(s=>{if(s.x>b.x&&s.x<b.x+b.w&&s.y>b.y&&s.y<b.y+b.h&&b.hp>0){b.hp-=s.damage;s.x=-999;b.hit=7}});
+ if(b.hp<=0){b.x=W+100+Math.random()*500;b.hp=3;score+=10}
+ if(Math.abs((b.x+b.w/2)-(player.x+player.w/2))<24&&Math.abs(b.y-player.y)<45&&frame%35===0)health=Math.max(0,health-5);
+ });
+ if(health<=0){started=false;document.getElementById('menu').style.display='flex';document.querySelector('#menu h1').textContent='انتهت الجولة';document.querySelector('#menu p').textContent='نتيجتك: '+score+' نقطة. اضغط ابدأ اللعب للمحاولة مرة أخرى.'}
+ document.getElementById('health').textContent='الطاقة: '+health;
+ document.getElementById('score').textContent='النقاط: '+score;
+ document.getElementById('weapon').textContent='الأداة: '+weapons[weapon].name;
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#152941');sky.addColorStop(1,'#31465b');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant skyline
+ for(let i=0;i<12;i++){let x=i*100-(frame*.25%100);ctx.fillStyle=i%2?'#20384d':'#1c3247';ctx.fillRect(x,ground()-90-(i%3)*24,62,90+(i%3)*24)}
+ ctx.fillStyle='#26394a';ctx.fillRect(0,ground(),W,H-ground());ctx.fillStyle='#4c7184';ctx.fillRect(0,ground(),W,4);
+ // player
+ drawChar(player.x,player.y,'#54c7ff',false);
+ bots.forEach(b=>{if(b.hp>0)drawChar(b.x,b.y,b.hit?'#ffe28a':'#e47b86',true)});
+ shots.forEach(s=>{ctx.fillStyle=s.color;ctx.shadowColor=s.color;ctx.shadowBlur=12;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0});
+ // subtle stars
+ for(let i=0;i<25;i++){ctx.fillStyle='#d8efff33';ctx.fillRect((i*137+frame*.15)%W,(i*71)%Math.max(ground()-100,1),2,2)}
+}
+function drawChar(x,y,color,enemy){
+ ctx.save();ctx.translate(x+17,y);ctx.fillStyle='#101b2a';ctx.fillRect(-10,42,9,12);ctx.fillRect(3,42,9,12);
+ ctx.fillStyle=color;ctx.fillRect(-12,18,25,27);ctx.fillRect(-10,4,21,17);
+ ctx.fillStyle='#d8e6f2';ctx.fillRect(-6,8,13,5);ctx.fillStyle='#26384b';ctx.fillRect(-8,24,17,8);
+ ctx.fillStyle=color;ctx.fillRect(enemy?-19:10,22,15,8);
+ ctx.restore();
+}
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+})();
+</script></body></html>
